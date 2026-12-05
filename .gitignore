@@ -1,0 +1,9 @@
+*.apk
+*.zip
+*.idsig
+*.db
+*.log
+*.bak
+*.tmp
+thumbs.db
+desktop.ini
