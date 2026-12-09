@@ -3409,10 +3409,14 @@
             classAutoRefreshTimer = setInterval(() => {
                 const section = document.getElementById('created-class-section');
                 const st = getClassState();
-                // Обновляем, пока открыт режим учителя и блок класса есть на странице
+                // Обновляем данные класса в активном режиме
                 const isTeacher = st.classCode && !st.studentToken;
+                const isStudent = st.classCode && st.studentToken;
                 if (section && isTeacher && document.getElementById('class-summary')) {
                     refreshClassSummary(true);
+                }
+                if (section && isStudent && document.getElementById('class-tests')) {
+                    loadClassTests(true);
                 }
             }, 7000);
         }
@@ -4340,10 +4344,12 @@
                         <p class="text-xs text-emerald-400 font-bold">Вы в классе как ${escapeHtml(st.studentName || 'ученик')}. Результаты тестов отправляются учителю автоматически.</p>
                         <div class="pt-3 border-t border-slate-800">
                             <div id="class-tests" class="space-y-1"></div>
+                            <button onclick="loadClassTests()" class="w-full mt-2 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer">🔄 Обновить тесты</button>
                         </div>
                         <p id="class-section-hint" class="text-[11px] text-slate-500">Тесты от учителя появляются здесь сами — и в разделе «Дороги от учителя».</p>
                     </div>`;
                 loadClassTests();
+                startClassAutoRefresh();
                 return;
             }
 
