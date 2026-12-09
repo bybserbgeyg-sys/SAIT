@@ -959,10 +959,24 @@
         // 2. АЛГОРИТМ ПЕРЕМЕШИВАНИЯ ВАРИАНТОВ ОТВЕТА
         // ==========================================
         function prepareShuffledQuestion(rawQuestion) {
-            const indexedOptions = rawQuestion.options.map((text, idx) => ({
-                text: text,
-                isCorrect: idx === rawQuestion.correct
-            }));
+            const rawOptions = Array.isArray(rawQuestion.options) ? rawQuestion.options : [];
+            const numericCorrect = Number(rawQuestion.correct);
+            let indexedOptions = rawOptions.map((opt, idx) => {
+                const isObj = opt && typeof opt === 'object';
+                const text = isObj ? String(opt.text == null ? '' : opt.text) : String(opt == null ? '' : opt);
+                const flag = isObj && typeof opt.correct === 'boolean' ? opt.correct : null;
+                return {
+                    text: text,
+                    isCorrect: flag === null
+                        ? (Number.isInteger(numericCorrect) && idx === numericCorrect)
+                        : flag
+                };
+            });
+
+            // Ни одна отметка не сработала — доверяем общему индексу
+            if (!indexedOptions.some(o => o.isCorrect) && Number.isInteger(numericCorrect) && numericCorrect >= 0 && numericCorrect < indexedOptions.length) {
+                indexedOptions = indexedOptions.map((o, idx) => ({ text: o.text, isCorrect: idx === numericCorrect }));
+            }
 
             for (let i = indexedOptions.length - 1; i > 0; i--) {
                 const j = Math.floor(Math.random() * (i + 1));
@@ -974,7 +988,7 @@
             return {
                 q: rawQuestion.q,
                 options: indexedOptions.map(item => item.text),
-                correct: newCorrectIndex,
+                correct: newCorrectIndex >= 0 ? newCorrectIndex : 0,
                 exp: rawQuestion.exp || ""
             };
         }
@@ -2512,12 +2526,13 @@
                 if (parsed && typeof parsed === 'object') return {
                     teacherName: parsed.teacherName || '',
                     classCode: parsed.classCode || '',
+                    classTitle: parsed.classTitle || '',
                     studentName: parsed.studentName || '',
                     studentToken: parsed.studentToken || '',
                     sentLocal: Array.isArray(parsed.sentLocal) ? parsed.sentLocal : []
                 };
             } catch (e) {}
-            return { teacherName: '', classCode: '', studentName: '', studentToken: '', sentLocal: [] };
+            return { teacherName: '', classCode: '', classTitle: '', studentName: '', studentToken: '', sentLocal: [] };
         }
 
         function saveClassState(patch) {
@@ -2731,6 +2746,9 @@
                                 <button onclick="openSharePanel('${road.id}')" title="Выдать код или ссылку ученикам" class="px-3 py-1.5 bg-sky-500/15 hover:bg-sky-500 text-sky-400 hover:text-slate-950 rounded-xl text-xs font-extrabold transition-all cursor-pointer active:scale-95">
                                     📤 Выдать код
                                 </button>
+                                ${teacherClassCode() ? `<button onclick="sendRoadToClass('${road.id}')" title="Отправить тест в свой класс" class="px-3 py-1.5 bg-fuchsia-500/15 hover:bg-fuchsia-500 text-fuchsia-300 hover:text-slate-950 rounded-xl text-xs font-extrabold transition-all cursor-pointer active:scale-95">
+                                    📥 В класс
+                                </button>` : ''}
                                 <button onclick="renameKnowledgeRoadById('${road.id}')" title="Переименовать" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-bold transition-all cursor-pointer active:scale-95">
                                     ✏️
                                 </button>
@@ -3231,7 +3249,7 @@
 
             qData.options.forEach((opt, idx) => {
                 optionsContainer.innerHTML += `
-                    <button id="opt-btn-${idx}" onclick="checkAnswer(${idx}, ${qData.correct})" class="w-full text-left p-4 bg-slate-950 border border-slate-800 hover:border-emerald-400 rounded-2xl font-medium text-sm sm:text-base text-slate-200 transition-all cursor-pointer active:scale-[0.99]">
+                    <button id="opt-btn-${idx}" onclick="checkAnswer(${idx}, ${Number.isInteger(qData.correct) ? qData.correct : 0})" class="w-full text-left p-4 bg-slate-950 border border-slate-800 hover:border-emerald-400 rounded-2xl font-medium text-sm sm:text-base text-slate-200 transition-all cursor-pointer active:scale-[0.99]">
                         <span class="font-bold text-emerald-400 mr-2">${idx + 1}.</span> ${opt}
                     </button>
                 `;
@@ -3243,10 +3261,16 @@
             isAnsweringLocked = true;
 
             const qData = currentTestQuestions[currentQuestionIndex];
+            // Верный вариант берём из самого вопроса — кнопка лишь сообщает, что нажали
+            let realCorrect = Number(correctIndex);
+            if (qData && Number.isInteger(qData.correct) && qData.correct >= 0 && qData.correct < (qData.options || []).length) {
+                realCorrect = qData.correct;
+            }
+            if (!Number.isInteger(realCorrect)) realCorrect = 0;
             const selectedBtn = document.getElementById(`opt-btn-${selectedIndex}`);
             const isRoadMode = (testMode === 'road' || testMode === 'road-all');
             
-            if (selectedIndex === correctIndex) {
+            if (Number(selectedIndex) === realCorrect) {
                 playSound('correct');
                 if (selectedBtn) {
                     selectedBtn.classList.remove('border-slate-800');
@@ -3272,12 +3296,12 @@
                     selectedBtn.classList.remove('border-slate-800');
                     selectedBtn.classList.add('border-rose-500', 'bg-rose-500/20');
                 }
-                const correctBtn = document.getElementById(`opt-btn-${correctIndex}`);
+                const correctBtn = document.getElementById(`opt-btn-${realCorrect}`);
                 if (correctBtn) {
                     correctBtn.classList.remove('border-slate-800');
                     correctBtn.classList.add('border-emerald-400', 'bg-emerald-500/15');
                 }
-                document.getElementById('error-explanation-text').innerText = qData.exp || ("Правильный ответ: " + qData.options[correctIndex]);
+                document.getElementById('error-explanation-text').innerText = qData.exp || ("Правильный ответ: " + qData.options[realCorrect]);
                 document.getElementById('error-explanation-box').classList.remove('hidden');
             }
         }
@@ -3367,6 +3391,29 @@
 
         // Отметка «отправлено учителю» у тестового результата (убирается при новом прохождении)
         let reportSentFlag = false;
+
+        // Автообновление списка класса у учителя: вошёл/вышел ученик — видно сразу
+        let classAutoRefreshTimer = null;
+
+        function startClassAutoRefresh() {
+            stopClassAutoRefresh();
+            classAutoRefreshTimer = setInterval(() => {
+                const section = document.getElementById('created-class-section');
+                const st = getClassState();
+                // Обновляем, пока открыт режим учителя и блок класса есть на странице
+                const isTeacher = st.classCode && !st.studentToken;
+                if (section && isTeacher && document.getElementById('class-summary')) {
+                    refreshClassSummary(true);
+                }
+            }, 7000);
+        }
+
+        function stopClassAutoRefresh() {
+            if (classAutoRefreshTimer) {
+                clearInterval(classAutoRefreshTimer);
+                classAutoRefreshTimer = null;
+            }
+        }
 
         function showRoadTestResult(allCorrect) {
             const optionsContainer = document.getElementById('test-options-container');
@@ -3810,7 +3857,13 @@
         function setLevelOptionCorrect(qIndex, oIndex, isCorrect) {
             const q = levelDraftQuestions[qIndex];
             if (!q) return;
-            q.options[oIndex].correct = isCorrect;
+            if (isCorrect) {
+                // Верным может быть только один вариант — иначе ученик выберет
+                // «правильный» ответ и получит ошибку.
+                q.options.forEach((o, idx) => { o.correct = (idx === oIndex); });
+            } else {
+                q.options[oIndex].correct = false;
+            }
             renderLevelQuestions(levelDraftQuestions);
         }
 
@@ -3958,6 +4011,14 @@
             levelDraftQuestions.forEach(q => {
                 const qText = (q.q || '').trim();
                 const filled = q.options.map(o => ({ text: (o.text || '').trim(), correct: !!o.correct })).filter(o => o.text !== '');
+                // Оставляем ровно один верный вариант
+                let correctGiven = false;
+                filled.forEach(o => {
+                    if (o.correct) {
+                        if (correctGiven) o.correct = false;
+                        correctGiven = true;
+                    }
+                });
                 const hasCorrect = filled.some(o => o.correct);
                 if (qText !== '' && filled.length >= 2 && hasCorrect) valid.push({ q: qText, options: filled });
             });
@@ -3988,10 +4049,27 @@
         // Приведение вопроса дороги знаний к формату движка теста:
         // saved: { q, options: [{text, correct}] } -> engine: { q, options: [строки], correct: индекс, exp }
         function normalizeRoadQuestion(saved) {
-            if (saved && Array.isArray(saved.options) && typeof saved.correct === 'number') return saved;
-            const opts = (saved && saved.options) || [];
-            const texts = opts.map(o => (typeof o === 'string' ? o : o.text));
-            const correctIdx = opts.findIndex(o => (o && o.correct));
+            const opts = Array.isArray(saved && saved.options) ? saved.options : [];
+            const texts = opts.map(o => (o && typeof o === 'object') ? String(o.text == null ? '' : o.text) : String(o == null ? '' : o));
+
+            // 1. Главный источник истины — отметки у самих вариантов ответа
+            let correctIdx = opts.findIndex(o => o && typeof o === 'object' && o.correct === true);
+
+            // 2. Если отметок нет — берём общий номер верного варианта
+            if (correctIdx < 0) {
+                const num = Number(saved && saved.correct);
+                if (Number.isInteger(num) && num >= 0 && num < texts.length) correctIdx = num;
+            }
+
+            // 3. Последний шанс: в correct лежит текст правильного ответа
+            if (correctIdx < 0 && saved && typeof saved.correct === 'string') {
+                const wanted = saved.correct.trim();
+                if (wanted !== '' && Number.isNaN(Number(wanted))) {
+                    const byText = texts.findIndex(t => t.trim() === wanted);
+                    if (byText >= 0) correctIdx = byText;
+                }
+            }
+
             return {
                 q: saved && saved.q ? saved.q : '',
                 options: texts,
@@ -4058,7 +4136,142 @@
             document.getElementById('modal-test').classList.remove('hidden');
             loadQuestion();
         }
+        // ==========================================
+        // КЛАСС: тесты, которые учитель отправляет ученикам
+        // ==========================================
+
+        // Простое всплывающее уведомление
+        function showToast(text, tone) {
+            let el = document.getElementById('ep-toast');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'ep-toast';
+                el.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:9999;padding:12px 18px;border-radius:14px;font-weight:800;font-size:13px;color:#020617;box-shadow:0 10px 30px rgba(0,0,0,.45);max-width:90vw;text-align:center;display:none';
+                document.body.appendChild(el);
+            }
+            el.style.background = tone === 'rose' ? '#f43f5e' : '#34d399';
+            el.textContent = text;
+            el.style.display = 'block';
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => { el.style.display = 'none'; }, 3200);
+        }
+
+        // Код класса, если сейчас открыт режим учителя
+        function teacherClassCode() {
+            const st = getClassState();
+            return (st.classCode && !st.studentToken) ? st.classCode : '';
+        }
+
+        // Учитель отправляет дорогу (тест) прямо в класс
+        function sendRoadToClass(roadId) {
+            const classCode = teacherClassCode();
+            if (!classCode) {
+                showToast('Сначала создайте класс — тогда тест можно отправить ученикам.', 'rose');
+                return;
+            }
+            const road = getRoad(roadId);
+            if (!road) return;
+            const code = buildShareCode(road);
+            if (!code) {
+                showToast('В этой дороге нет готовых тестов — отправлять нечего.', 'rose');
+                return;
+            }
+            classApi('road_tasks', 'POST', {
+                class_code: classCode,
+                title: road.title,
+                code: code,
+                teacher: currentTeacherName()
+            })
+                .then(() => {
+                    playSound('correct');
+                    showToast('Тест «' + road.title + '» отправлен в класс ' + classCode);
+                    loadClassTests();
+                })
+                .catch(() => showToast('Не удалось отправить тест. Проверьте интернет и повторите.', 'rose'));
+        }
+
+        // Загрузка тестов класса: ученику они сразу добавляются в «Дороги от учителя»
+        function loadClassTests(silent) {
+            const st = getClassState();
+            if (!st.classCode || !classApiAvailable()) return Promise.resolve([]);
+            return classApi('road_tasks?class_code=eq.' + encodeURIComponent(st.classCode) + '&order=created_at.desc', 'GET', null)
+                .then(rows => {
+                    const list = Array.isArray(rows) ? rows : [];
+
+                    if (st.studentToken) {
+                        const received = getReceivedRoads();
+                        const known = new Set(received.map(r => String(r.code || '')));
+                        let added = 0;
+                        list.forEach(t => {
+                            if (!t.code || known.has(String(t.code))) return;
+                            const parsed = parseShareCode(t.code);
+                            if (!parsed) return;
+                            received.push({
+                                id: 'rec_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
+                                title: parsed.title || t.title || 'Тест',
+                                author: parsed.author || '',
+                                levels: parsed.levels || [],
+                                source: parsed.type,
+                                code: t.code,
+                                receivedAt: new Date().toISOString()
+                            });
+                            known.add(String(t.code));
+                            added++;
+                        });
+                        if (added > 0) {
+                            saveReceivedRoads(received);
+                            renderReceivedRoads();
+                            showToast('Учитель отправил ' + added + ' тест(ов) — они в «Дорогах от учителя».');
+                        }
+                    }
+
+                    renderClassTests(list, st);
+                    return list;
+                })
+                .catch(() => {
+                    const box = document.getElementById('class-tests');
+                    if (box && !silent) box.innerHTML = '<p class="text-xs text-rose-400">Не удалось загрузить тесты класса.</p>';
+                    return [];
+                });
+        }
+
+        // Список тестов класса: у ученика — кнопка «Войти», у учителя — что отправлено
+        function renderClassTests(list, st) {
+            const box = document.getElementById('class-tests');
+            if (!box) return;
+            const isStudent = !!st.studentToken;
+            if (!list || list.length === 0) {
+                box.innerHTML = '<p class="text-xs text-slate-500">' + (isStudent ? 'Учитель пока не отправлял тесты в класс.' : 'Тесты в класс ещё не отправлены. Откройте дорогу и нажмите «📥 В класс».') + '</p>';
+                return;
+            }
+            const received = getReceivedRoads();
+            box.innerHTML = '<p class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">' + (isStudent ? 'Тесты от учителя: ' : 'Отправлено в класс: ') + list.length + '</p>' +
+                list.map(t => {
+                    const local = received.find(r => String(r.code || '') === String(t.code || ''));
+                    const date = t.created_at ? new Date(t.created_at).toLocaleString('ru-RU') : '';
+                    const action = isStudent
+                        ? (local ? '<button onclick="openReceivedRoad(\'' + local.id + '\')" class="shrink-0 px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-slate-950 rounded-xl text-xs font-extrabold transition-all cursor-pointer active:scale-95">🚪 Войти</button>' : '')
+                        : '<button onclick="removeClassTest(' + Number(t.id) + ')" title="Убрать из класса" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-rose-500/80 text-slate-300 hover:text-white text-xs font-bold transition-all cursor-pointer active:scale-95">✕</button>';
+                    return `<div class="flex items-center justify-between gap-2 py-2 border-b border-slate-800/70 last:border-0">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold text-slate-200 truncate">${escapeHtml(t.title || 'Тест')}</p>
+                            <p class="text-[10px] text-slate-500">${date}${t.teacher ? ' · ' + escapeHtml(t.teacher) : ''}</p>
+                        </div>
+                        ${action}
+                    </div>`;
+                }).join('');
+        }
+
+        function removeClassTest(id) {
+            if (!id) return;
+            classApi('road_tasks?id=eq.' + encodeURIComponent(id), 'DELETE', null)
+                .then(() => { showToast('Тест убран из класса.'); loadClassTests(); })
+                .catch(() => showToast('Не удалось убрать тест.', 'rose'));
+        }
+
         function renderClassSection() {
+            // при перерисовке блока автообновление перезапускаем заново
+            stopClassAutoRefresh();
             const box = document.getElementById('created-class-section');
             if (!box) return;
             const st = getClassState();
@@ -4094,10 +4307,17 @@
                         <button onclick="refreshClassSummary()" class="w-full py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer">🔄 Обновить список класса</button>
                         <div id="class-summary" class="space-y-2"></div>
                         <div id="road-reports" class="space-y-2 pt-2"></div>
+                        <div class="pt-3 border-t border-slate-800">
+                            <p class="text-xs font-bold text-white mb-1">📥 Тесты класса</p>
+                            <p class="text-[11px] text-slate-500 mb-2">Откройте нужную дорогу в списке дорог и нажмите «📥 В класс» — тест сразу появится у всех учеников.</p>
+                            <div id="class-tests" class="space-y-1"></div>
+                        </div>
                         <p id="class-section-hint" class="hidden mt-3 text-xs font-bold"></p>
                     </div>`;
                 refreshClassSummary();
                 refreshRoadReports();
+                loadClassTests(true);
+                startClassAutoRefresh();
                 return;
             }
 
@@ -4109,8 +4329,12 @@
                             <button onclick="exitClass()" class="text-slate-500 hover:text-white text-xs font-bold cursor-pointer shrink-0">✕ Выйти</button>
                         </div>
                         <p class="text-xs text-emerald-400 font-bold">Вы в классе как ${escapeHtml(st.studentName || 'ученик')}. Результаты тестов отправляются учителю автоматически.</p>
-                        <p id="class-section-hint" class="text-[11px] text-slate-500">Если учитель выдал новую дорогу, вставьте её код в «Дороги от учителя» ниже.</p>
+                        <div class="pt-3 border-t border-slate-800">
+                            <div id="class-tests" class="space-y-1"></div>
+                        </div>
+                        <p id="class-section-hint" class="text-[11px] text-slate-500">Тесты от учителя появляются здесь сами — и в разделе «Дороги от учителя».</p>
                     </div>`;
+                loadClassTests();
                 return;
             }
 
@@ -4153,14 +4377,27 @@
                     const found = list[0];
                     if (!found) { showClassHint('Класс с таким кодом не найден.', 'rose'); playSound('wrong'); return; }
                     const token = classStudentToken();
-                    const row = { class_code: found.code, name: name, token: token };
-                    return classApi('students', 'POST', row)
-                        .catch(() => {
-                            // Токен уже есть в базе (ученик заходил раньше) —
-                            // обновляем имя и онлайн к существующей записи
-                            return classApi('students?token=eq.' + encodeURIComponent(token), 'PATCH', { name: name, class_code: found.code });
+                    return classApi('students?class_code=eq.' + encodeURIComponent(found.code) + '&select=token', 'GET', null)
+                        .then(students => {
+                            const alreadyInClass = (students || []).some(s => s.token === token);
+                            if (!alreadyInClass && (students || []).length >= 10) {
+                                showClassHint('В классе уже 10 учеников — место закончилось.', 'rose');
+                                playSound('wrong');
+                                return null;
+                            }
+                            const row = { class_code: found.code, name: name, token: token };
+                            return classApi('students', 'POST', row)
+                                .catch(postError => {
+                                    // PATCH только если запись с этим токеном действительно существует.
+                                    return classApi('students?token=eq.' + encodeURIComponent(token) + '&select=token', 'GET', null)
+                                        .then(existing => {
+                                            if (!(existing || []).length) throw postError;
+                                            return classApi('students?token=eq.' + encodeURIComponent(token), 'PATCH', { name: name, class_code: found.code });
+                                        });
+                                });
                         })
-                        .then(() => {
+                        .then(result => {
+                            if (result === null) return;
                             saveClassState({
                                 classCode: found.code,
                                 classTitle: found.title,
@@ -4209,6 +4446,17 @@
         }
 
         function exitClass() {
+            const st = getClassState();
+            const leavingStudentToken = st.studentToken;
+            const leavingClassCode = st.classCode;
+
+            // Ученик выходит из класса — убираем его из списка в базе,
+            // иначе учитель видит его «в классе» навсегда.
+            if (leavingStudentToken && leavingClassCode && classApiAvailable()) {
+                classApi('students?token=eq.' + encodeURIComponent(leavingStudentToken), 'DELETE', null)
+                    .catch(() => {});
+            }
+
             saveClassState({ classCode: '', studentToken: '', studentName: '', classTitle: '' });
             renderClassSection();
         }
@@ -4219,11 +4467,11 @@
             copyText(inp.value).then(ok => showClassHint(ok ? 'Код скопирован — отправьте ученикам.' : 'Скопируйте код из поля вручную.', ok ? 'emerald' : 'rose'));
         }
 
-        function refreshClassSummary() {
+        function refreshClassSummary(silent) {
             const st = getClassState();
             const box = document.getElementById('class-summary');
             if (!box) return;
-            box.innerHTML = `<p class="text-xs text-slate-500">Загружаем состав...</p>`;
+            if (!silent) box.innerHTML = `<p class="text-xs text-slate-500">Загружаем состав...</p>`;
             Promise.all([
                 classApi('students?class_code=eq.' + encodeURIComponent(st.classCode) + '&order=joined_at.asc', 'GET', null),
                 classApi('attempts?class_code=eq.' + encodeURIComponent(st.classCode), 'GET', null)
@@ -4243,7 +4491,7 @@
                         box.innerHTML = `<p class="text-xs text-slate-500">В класс пока никто не вошёл. Дайте код ученикам.</p>`;
                         return;
                     }
-                    box.innerHTML = list.map(s => `
+                    box.innerHTML = `<p class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">В классе: ${list.length}</p>` + list.map(s => `
                         <div class="flex items-center justify-between gap-2 py-2 border-b border-slate-800/70 last:border-0">
                             <div class="min-w-0">
                                 <p class="text-xs font-bold text-slate-200 truncate">${escapeHtml(s.name)}</p>
