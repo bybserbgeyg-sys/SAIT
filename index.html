@@ -2560,13 +2560,22 @@
                 opts.headers['Content-Type'] = 'application/json; charset=utf-8';
                 opts.body = JSON.stringify(row);
             }
+            const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+            let timeoutId = null;
+            if (controller) {
+                opts.signal = controller.signal;
+                timeoutId = setTimeout(() => controller.abort(), 15000);
+            }
             return fetch(url, opts).then(async r => {
                 const text = await r.text();
                 let data = null;
                 try { data = text ? JSON.parse(text) : null; } catch (e) {}
                 if (!r.ok) throw new Error((data && (data.message || data.hint || data.details)) || ('HTTP ' + r.status));
                 return data;
-            });
+            }).catch(e => {
+                if (e && e.name === 'AbortError') throw new Error('Сервер не ответил за 15 секунд. Проверьте интернет и попробуйте снова.');
+                throw e;
+            }).finally(() => { if (timeoutId !== null) clearTimeout(timeoutId); });
         }
 
         function showClassHint(text, tone) {
@@ -4450,11 +4459,18 @@
             const leavingStudentToken = st.studentToken;
             const leavingClassCode = st.classCode;
 
-            // Ученик выходит из класса — убираем его из списка в базе,
-            // иначе учитель видит его «в классе» навсегда.
+            // Не показываем выход завершённым, пока запись действительно не удалена.
             if (leavingStudentToken && leavingClassCode && classApiAvailable()) {
-                classApi('students?token=eq.' + encodeURIComponent(leavingStudentToken), 'DELETE', null)
-                    .catch(() => {});
+                showClassHint('Выходим из класса...', 'slate');
+                classApi('students?token=eq.' + encodeURIComponent(leavingStudentToken) + '&class_code=eq.' + encodeURIComponent(leavingClassCode), 'DELETE', null)
+                    .then(() => classApi('students?token=eq.' + encodeURIComponent(leavingStudentToken) + '&class_code=eq.' + encodeURIComponent(leavingClassCode) + '&select=token', 'GET', null))
+                    .then(rows => {
+                        if ((rows || []).length) throw new Error('Запись ученика осталась в базе. Нажмите «Выйти» ещё раз.');
+                        saveClassState({ classCode: '', studentToken: '', studentName: '', classTitle: '' });
+                        renderClassSection();
+                    })
+                    .catch(e => showClassHint('Не удалось выйти: ' + e.message, 'rose'));
+                return;
             }
 
             saveClassState({ classCode: '', studentToken: '', studentName: '', classTitle: '' });
