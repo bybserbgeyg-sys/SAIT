@@ -699,6 +699,8 @@
                 </h3>
                 <p class="text-xs text-slate-400 mb-5">Вставьте код, присланный учителем, — дорога появится в списке ниже и её можно будет пройти.</p>
 
+                <button onclick="loadClassTests()" class="w-full mb-3 py-2.5 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 rounded-xl text-xs font-bold transition-all cursor-pointer">🔄 Проверить тесты моего класса</button>
+
                 <div class="flex flex-col sm:flex-row gap-3">
                     <input id="receive-code-input" type="text" placeholder="Вставьте код дороги или ссылку с кодом"
                            class="flex-grow min-w-0 px-4 py-3 bg-slate-950 border border-slate-800 rounded-2xl text-slate-100 text-sm placeholder-slate-600 focus:outline-none focus:border-emerald-400 transition-colors" />
@@ -3547,6 +3549,11 @@
             document.getElementById('fact-text').innerText = facts[0];
             autoReceiveRoadFromLink();
             initPwaInstall();
+            const classState = getClassState();
+            if (classState.classCode && classState.studentToken) {
+                loadClassTests(true);
+                startClassAutoRefresh();
+            }
         });
 
         // ==========================================
