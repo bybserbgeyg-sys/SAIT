@@ -4176,6 +4176,35 @@
             showToast._timer = setTimeout(() => { el.style.display = 'none'; }, 3200);
         }
 
+        let classRoadNoticeShown = false;
+
+        function showClassRoadNotice(road) {
+            if (!road || classRoadNoticeShown) return;
+            classRoadNoticeShown = true;
+            let banner = document.getElementById('class-road-notice');
+            if (!banner) {
+                banner = document.createElement('div');
+                banner.id = 'class-road-notice';
+                banner.style.cssText = 'position:fixed;left:12px;right:12px;bottom:16px;z-index:10000;display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid rgba(52,211,153,.55);border-radius:16px;background:#052e2b;color:#ecfdf5;box-shadow:0 12px 36px rgba(0,0,0,.5);font:700 13px system-ui,sans-serif';
+                document.body.appendChild(banner);
+            }
+            const label = document.createElement('span');
+            label.style.cssText = 'flex:1;min-width:0';
+            label.textContent = 'Учитель отправил тест: ' + (road.title || 'Тест');
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.textContent = 'Открыть';
+            open.style.cssText = 'flex:none;padding:9px 12px;border:0;border-radius:10px;background:#34d399;color:#022c22;font-weight:900';
+            open.onclick = () => { banner.remove(); openReceivedRoad(road.id); };
+            const close = document.createElement('button');
+            close.type = 'button';
+            close.textContent = '✕';
+            close.setAttribute('aria-label', 'Закрыть уведомление');
+            close.style.cssText = 'flex:none;padding:6px 8px;border:0;background:transparent;color:#a7f3d0;font-weight:900';
+            close.onclick = () => banner.remove();
+            banner.replaceChildren(label, open, close);
+        }
+
         // Код класса, если сейчас открыт режим учителя
         function teacherClassCode() {
             const st = getClassState();
@@ -4213,7 +4242,10 @@
         // Загрузка тестов класса: ученику они сразу добавляются в «Дороги от учителя»
         function loadClassTests(silent) {
             const st = getClassState();
-            if (!st.classCode || !classApiAvailable()) return Promise.resolve([]);
+            if (!st.classCode || !classApiAvailable()) {
+                if (!silent && st.studentToken) showReceiveHint('Не найден вход в класс на этом устройстве. Войдите в класс ещё раз.', 'rose');
+                return Promise.resolve([]);
+            }
             return classApi('road_tasks?class_code=eq.' + encodeURIComponent(st.classCode) + '&order=created_at.desc', 'GET', null)
                 .then(rows => {
                     const list = Array.isArray(rows) ? rows : [];
@@ -4243,14 +4275,24 @@
                             renderReceivedRoads();
                             showToast('Учитель отправил ' + added + ' тест(ов) — они в «Дорогах от учителя».');
                         }
+                        const firstTask = list.find(t => t.code && received.some(r => String(r.code || '') === String(t.code)));
+                        if (firstTask) {
+                            const localRoad = received.find(r => String(r.code || '') === String(firstTask.code));
+                            if (localRoad) showClassRoadNotice(localRoad);
+                        }
                     }
 
                     renderClassTests(list, st);
+                    if (!silent && st.studentToken) {
+                        showReceiveHint(list.length ? 'Найдено тестов класса: ' + list.length + '.' : 'В этом классе пока нет отправленных тестов.', list.length ? 'emerald' : 'rose');
+                    }
                     return list;
                 })
-                .catch(() => {
+                .catch(e => {
                     const box = document.getElementById('class-tests');
-                    if (box && !silent) box.innerHTML = '<p class="text-xs text-rose-400">Не удалось загрузить тесты класса.</p>';
+                    const message = 'Не удалось загрузить тесты класса: ' + ((e && e.message) || 'проверьте интернет и вход в класс.');
+                    if (box) box.innerHTML = '<p class="text-xs text-rose-400">' + escapeHtml(message) + '</p>';
+                    if (st.studentToken) showReceiveHint(message, 'rose');
                     return [];
                 });
         }
@@ -4348,7 +4390,7 @@
                             <h4 class="font-bold text-sm text-white">🎒 ${escapeHtml(st.classTitle || 'Класс')}</h4>
                             <button onclick="exitClass()" class="text-slate-500 hover:text-white text-xs font-bold cursor-pointer shrink-0">✕ Выйти</button>
                         </div>
-                        <p class="text-xs text-emerald-400 font-bold">Вы в классе как ${escapeHtml(st.studentName || 'ученик')}. Результаты тестов отправляются учителю автоматически.</p>
+                        <p class="text-xs text-emerald-400 font-bold">Вы в классе «${escapeHtml(st.classTitle || 'Класс')}» (код ${escapeHtml(st.classCode)}), как ${escapeHtml(st.studentName || 'ученик')}. Результаты тестов отправляются учителю автоматически.</p>
                         <div class="pt-3 border-t border-slate-800">
                             <div id="class-tests" class="space-y-1"></div>
                             <button onclick="loadClassTests()" class="w-full mt-2 py-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all cursor-pointer">🔄 Обновить тесты</button>
