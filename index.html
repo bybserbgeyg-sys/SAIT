@@ -245,38 +245,8 @@
             .explainer-next-btn { padding: 14px 18px; font-size: 16px; border-radius: 14px; }
         }
         @media (max-width: 767px) {
-            /* На телефоне вокруг приближённой доски — зелёная подложка вместо чёрных полос */
-            .explainer-screen { background: linear-gradient(180deg, #1b5e28 0%, #164d20 100%); }
-            .explainer-stage { background: none; }
-            /* На телефоне приближаем камеру к доске: она занимает всю ширину экрана */
-            .explainer-stage {
-                aspect-ratio: 1.6194;
-                max-width: 100vw;
-                overflow: hidden;
-            }
-            .explainer-stage > div {
-                aspect-ratio: 1.6194 !important;
-                max-width: 100vw !important;
-                max-height: none !important;
-                overflow: hidden;
-            }
-            .explainer-video {
-                width: 100% !important;
-                height: auto !important;
-                max-height: none !important;
-                object-fit: cover;
-                transform-origin: 0 0;
-                transform: translate(-56.31%, -71.69%) scale(2.8153);
-            }
-            .board-overlay {
-                left: 0;
-                top: 0;
-                width: 100%;
-                height: 100%;
-                border-radius: 6px;
-                font-size: clamp(13px, 3.8vw, 17px);
-                padding: 3% 3.4%;
-            }
+            .explainer-stage { max-width: 100vw; }
+            .board-overlay { font-size: clamp(10px, 2.8vw, 17px); }
         }
 
         /* Единая сцена 16:9 на весь экран: видео растянуто по кадром 1920x1080 */
