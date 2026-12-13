@@ -2359,7 +2359,7 @@
             if (!level) return;
 
             document.getElementById('pre-level-title').innerHTML = `<span class="accent-text text-xl sm:text-2xl">📖</span> ${escapeHtml(road.title)} — информация ${index}`;
-            openReceivedGuide(level.infoHtml, `${escapeHtml(road.title)} — информация ${index}`);
+            openReceivedGuide(level.infoHtml, `${escapeHtml(road.title)} — информация ${index}`, index);
         }
 
         // ==========================================
@@ -3193,6 +3193,7 @@
         }
 
         function closeExplainerVideo() {
+            pendingReceivedInfo = null;
             const screen = document.getElementById('explainer-screen');
             const video = document.getElementById('explainer-video');
             if (video) video.pause();
@@ -3204,6 +3205,20 @@
         // закрывает объяснялку и сразу открывает тест этого же блока
         function continueFromExplainer() {
             playSound('correct');
+
+            const receivedInfo = pendingReceivedInfo;
+            pendingReceivedInfo = null;
+            if (receivedInfo && String(activeReceivedRoadId || '') === receivedInfo.roadId) {
+                closeExplainerVideo();
+                const road = getReceivedRoad(receivedInfo.roadId);
+                if (!road) return;
+                markReceivedLevelPassed(road.id, receivedInfo.index);
+                registerDailyLevelCompletion();
+                renderReceivedRoadMap(road);
+                const nextTest = (road.levels || []).find(l => l.type === 'test' && Number(l.index) === receivedInfo.index && l.questions && l.questions.length);
+                if (nextTest) setTimeout(() => startReceivedRoadTest(road.id, nextTest.index), 220);
+                return;
+            }
 
             const themes = subjectThemesData[activeSubject.name] || [];
             const theme = themes[currentThemeIndex];
@@ -3228,14 +3243,30 @@
             if (e.key === 'Escape') closeExplainerVideo();
         });
 
-        // Справочник полученной дороги: та же зелёная доска с текстом
-        function openReceivedGuide(infoHtml, titleText) {
-            document.getElementById('pre-level-title').innerHTML = `<span class="accent-text text-xl sm:text-2xl">📖</span> ${titleText}`;
-            document.getElementById('pre-level-guide-text').innerHTML = infoHtml;
-            const board = document.getElementById('pre-level-guide-board');
-            if (board) board.scrollTop = 0;
-            document.getElementById('modal-pre-level').classList.remove('hidden');
+        // Информация созданной дороги открывается на той же сцене класса, что и обычная биоинженерия.
+        let pendingReceivedInfo = null;
+        function openReceivedGuide(infoHtml, titleText, levelIndex) {
+            const screen = document.getElementById('explainer-screen');
+            const video = document.getElementById('explainer-video');
+            const board = document.getElementById('explainer-board');
+            if (!screen || !video || !board) return;
+
+            pendingReceivedInfo = { roadId: String(activeReceivedRoadId || ''), index: Number(levelIndex) || 0 };
+            board.innerHTML = `
+                <div class="text-[1em] font-black mb-[0.5em] leading-tight">${escapeHtml(titleText || 'Информация')}</div>
+                <div class="text-[0.95em] leading-[1.55]">${infoHtml || ''}</div>
+                <div class="board-overlay-space"></div>`;
+            board.scrollTop = 0;
+            if (!video.src || video.src.indexOf(EXPLAINER_VIDEO_SRC) === -1) video.src = EXPLAINER_VIDEO_SRC;
+            screen.classList.add('open');
+            document.body.style.overflow = 'hidden';
             playSound('correct');
+            const tryPlay = () => {
+                const result = video.play();
+                if (result && typeof result.catch === 'function') result.catch(() => {});
+            };
+            if (video.readyState >= 2) tryPlay();
+            else video.addEventListener('loadeddata', tryPlay, { once: true });
         }
 
         // Кнопка «Я готов!»: закрывает окно справочника,
