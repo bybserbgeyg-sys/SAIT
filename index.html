@@ -4246,7 +4246,7 @@
                 if (!silent && st.studentToken) showReceiveHint('Не найден вход в класс на этом устройстве. Войдите в класс ещё раз.', 'rose');
                 return Promise.resolve([]);
             }
-            return classApi('road_tasks?or=(class_code.eq.ALL,class_code.eq.' + encodeURIComponent(st.classCode) + ')&order=created_at.desc', 'GET', null)
+            return classApi('road_tasks?order=created_at.desc', 'GET', null)
                 .then(rows => {
                     const list = Array.isArray(rows) ? rows : [];
 
