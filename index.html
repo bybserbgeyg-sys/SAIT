@@ -4211,7 +4211,7 @@
             return (st.classCode && !st.studentToken) ? st.classCode : '';
         }
 
-        // Учитель отправляет дорогу (тест) прямо в класс
+        // Учитель публикует тест всем ученикам; класс остаётся для состава и отчётов
         function sendRoadToClass(roadId) {
             const classCode = teacherClassCode();
             if (!classCode) {
@@ -4226,14 +4226,14 @@
                 return;
             }
             classApi('road_tasks', 'POST', {
-                class_code: classCode,
+                class_code: 'ALL',
                 title: road.title,
                 code: code,
                 teacher: currentTeacherName()
             })
                 .then(() => {
                     playSound('correct');
-                    showToast('Тест «' + road.title + '» отправлен в класс ' + classCode);
+                    showToast('Тест «' + road.title + '» опубликован для всех учеников.');
                     loadClassTests();
                 })
                 .catch(() => showToast('Не удалось отправить тест. Проверьте интернет и повторите.', 'rose'));
@@ -4246,20 +4246,23 @@
                 if (!silent && st.studentToken) showReceiveHint('Не найден вход в класс на этом устройстве. Войдите в класс ещё раз.', 'rose');
                 return Promise.resolve([]);
             }
-            return classApi('road_tasks?class_code=eq.' + encodeURIComponent(st.classCode) + '&order=created_at.desc', 'GET', null)
+            return classApi('road_tasks?or=(class_code.eq.ALL,class_code.eq.' + encodeURIComponent(st.classCode) + ')&order=created_at.desc', 'GET', null)
                 .then(rows => {
                     const list = Array.isArray(rows) ? rows : [];
 
                     if (st.studentToken) {
                         const received = getReceivedRoads();
-                        const known = new Set(received.map(r => String(r.code || '')));
+                        const knownTaskIds = new Set(received.map(r => String(r.taskId || '')).filter(Boolean));
+                        const legacyCodes = new Set(received.filter(r => !r.taskId).map(r => String(r.code || '')));
                         let added = 0;
                         list.forEach(t => {
-                            if (!t.code || known.has(String(t.code))) return;
+                            if (!t.code || (t.id != null && knownTaskIds.has(String(t.id)))) return;
+                            if (t.id == null && legacyCodes.has(String(t.code))) return;
                             const parsed = parseShareCode(t.code);
                             if (!parsed) return;
                             received.push({
                                 id: 'rec_' + Date.now() + '_' + Math.floor(Math.random() * 100000),
+                                taskId: t.id == null ? '' : String(t.id),
                                 title: parsed.title || t.title || 'Тест',
                                 author: parsed.author || '',
                                 levels: parsed.levels || [],
@@ -4267,7 +4270,8 @@
                                 code: t.code,
                                 receivedAt: new Date().toISOString()
                             });
-                            known.add(String(t.code));
+                            if (t.id != null) knownTaskIds.add(String(t.id));
+                            else legacyCodes.add(String(t.code));
                             added++;
                         });
                         if (added > 0) {
@@ -4309,7 +4313,8 @@
             const received = getReceivedRoads();
             box.innerHTML = '<p class="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">' + (isStudent ? 'Тесты от учителя: ' : 'Отправлено в класс: ') + list.length + '</p>' +
                 list.map(t => {
-                    const local = received.find(r => String(r.code || '') === String(t.code || ''));
+                    const local = received.find(r => t.id != null && String(r.taskId || '') === String(t.id))
+                        || received.find(r => !r.taskId && String(r.code || '') === String(t.code || ''));
                     const date = t.created_at ? new Date(t.created_at).toLocaleString('ru-RU') : '';
                     const action = isStudent
                         ? (local ? '<button onclick="openReceivedRoad(\'' + local.id + '\')" class="shrink-0 px-3 py-1.5 bg-emerald-500/15 hover:bg-emerald-500 text-emerald-400 hover:text-slate-950 rounded-xl text-xs font-extrabold transition-all cursor-pointer active:scale-95">🚪 Войти</button>' : '')
