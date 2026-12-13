@@ -3222,10 +3222,9 @@
             if (!screen || !video || !board) return;
 
             pendingReceivedInfo = { roadId: String(activeReceivedRoadId || ''), index: Number(levelIndex) || 0 };
-            board.innerHTML = `
-                <div class="text-[1em] font-black mb-[0.5em] leading-tight">${escapeHtml(titleText || 'Информация')}</div>
-                <div class="text-[0.95em] leading-[1.55]">${infoHtml || ''}</div>
-                <div class="board-overlay-space"></div>`;
+            // Показываем только авторский текст, без дополнительного заголовка,
+            // чтобы на телефоне полезная площадь доски совпадала с обычной теорией.
+            board.innerHTML = `${infoHtml || ''}<div class="board-overlay-space"></div>`;
             board.scrollTop = 0;
             if (!video.src || video.src.indexOf(EXPLAINER_VIDEO_SRC) === -1) video.src = EXPLAINER_VIDEO_SRC;
             screen.classList.add('open');
