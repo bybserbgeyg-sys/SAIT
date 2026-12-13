@@ -4447,7 +4447,7 @@
                             if (!alreadyInClass && (students || []).length >= 10) {
                                 showClassHint('В классе уже 10 учеников — место закончилось.', 'rose');
                                 playSound('wrong');
-                                return null;
+                                return false;
                             }
                             const row = { class_code: found.code, name: name, token: token };
                             return classApi('students', 'POST', row)
@@ -4461,7 +4461,7 @@
                                 });
                         })
                         .then(result => {
-                            if (result === null) return;
+                            if (result === false) return;
                             saveClassState({
                                 classCode: found.code,
                                 classTitle: found.title,
