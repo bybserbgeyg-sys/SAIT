@@ -410,6 +410,11 @@
             </div>
 
             <div class="flex items-center gap-2.5 sm:gap-3 flex-wrap">
+                <div class="flex items-center gap-1.5 bg-slate-900/90 border border-slate-800/80 rounded-xl px-2 py-1.5">
+                    <span class="text-xs" aria-hidden="true">👤</span>
+                    <select id="user-profile-select" onchange="switchUserProfile(this.value)" aria-label="Профиль ученика" class="max-w-28 bg-transparent text-xs font-bold text-slate-200 outline-none cursor-pointer"></select>
+                    <button type="button" onclick="addUserProfile()" title="Добавить пользователя" aria-label="Добавить пользователя" class="w-6 h-6 rounded-lg bg-emerald-500/15 text-emerald-300 font-black cursor-pointer">+</button>
+                </div>
                 <!-- РЕАЛЬНЫЙ ЕЖЕДНЕВНЫЙ ВХОД (БИО-СТРИК) -->
                 <div id="streak-card" title="Пройдите минимум 1 уровень сегодня, чтобы засчитать день!" class="bg-slate-900/90 border border-slate-800/80 backdrop-blur-xl px-3.5 py-2 rounded-2xl flex items-center gap-2.5 shadow-xl transition-all">
                     <div class="relative flex items-center justify-center">
@@ -998,6 +1003,82 @@
         // ==========================================
         // 3. СИСТЕМА ЕЖЕДНЕВНОГО ВХОДА (БИО-СТРИК)
         // ==========================================
+        const USER_PROFILES_KEY = 'exam_plus_user_profiles_v1';
+        const ACTIVE_USER_PROFILE_KEY = 'exam_plus_active_user_profile_v1';
+
+        function getUserProfiles() {
+            try {
+                const profiles = JSON.parse(localStorage.getItem(USER_PROFILES_KEY) || '[]');
+                return Array.isArray(profiles) ? profiles.filter(p => p && p.id && p.name) : [];
+            } catch (e) { return []; }
+        }
+
+        function ensureUserProfiles() {
+            let profiles = getUserProfiles();
+            if (!profiles.length) {
+                profiles = [{ id: 'default', name: 'Профиль 1' }];
+                try { localStorage.setItem(USER_PROFILES_KEY, JSON.stringify(profiles)); } catch (e) {}
+                try { localStorage.setItem(ACTIVE_USER_PROFILE_KEY, 'default'); } catch (e) {}
+            }
+            let active = '';
+            try { active = localStorage.getItem(ACTIVE_USER_PROFILE_KEY) || ''; } catch (e) {}
+            if (!profiles.some(p => p.id === active)) {
+                active = profiles[0].id;
+                try { localStorage.setItem(ACTIVE_USER_PROFILE_KEY, active); } catch (e) {}
+            }
+            return { profiles, active };
+        }
+
+        function profileStorageKey(key) {
+            return 'exam_plus_profile_' + encodeURIComponent(ensureUserProfiles().active) + '_' + key;
+        }
+
+        function profileGetItem(key) {
+            try {
+                const scopedKey = profileStorageKey(key);
+                let value = localStorage.getItem(scopedKey);
+                if (value === null && ensureUserProfiles().active === 'default') {
+                    value = localStorage.getItem(key);
+                    if (value !== null) localStorage.setItem(scopedKey, value);
+                }
+                return value;
+            } catch (e) { return null; }
+        }
+
+        function profileSetItem(key, value) {
+            try { localStorage.setItem(profileStorageKey(key), value); } catch (e) {}
+        }
+
+        function renderUserProfileSelector() {
+            const select = document.getElementById('user-profile-select');
+            if (!select) return;
+            const state = ensureUserProfiles();
+            select.innerHTML = state.profiles.map(p => '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + '</option>').join('');
+            select.value = state.active;
+        }
+
+        function switchUserProfile(id) {
+            if (!getUserProfiles().some(p => p.id === id)) return;
+            try { localStorage.setItem(ACTIVE_USER_PROFILE_KEY, id); } catch (e) {}
+            location.reload();
+        }
+
+        function addUserProfile() {
+            const name = (prompt('Имя нового пользователя:') || '').trim().slice(0, 40);
+            if (!name) return;
+            const profiles = getUserProfiles();
+            const id = 'p_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+            profiles.push({ id, name });
+            try {
+                localStorage.setItem(USER_PROFILES_KEY, JSON.stringify(profiles));
+                localStorage.setItem(ACTIVE_USER_PROFILE_KEY, id);
+            } catch (e) { alert('Не удалось создать профиль. Проверьте свободное место в браузере.'); return; }
+            location.reload();
+        }
+
+        ensureUserProfiles();
+        document.addEventListener('DOMContentLoaded', renderUserProfileSelector);
+
         function getTodayKey() {
             const d = new Date();
             return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1018,7 +1099,7 @@
 
         function getStreakState() {
             try {
-                const raw = localStorage.getItem('exam_plus_real_streak');
+                const raw = profileGetItem('exam_plus_real_streak');
                 const parsed = raw ? JSON.parse(raw) : null;
                 if (parsed && typeof parsed === 'object') {
                     return { count: Number(parsed.count) || 0, lastCompletedDay: parsed.lastCompletedDay || null, lastDayNum: parsed.lastDayNum || null };
@@ -1045,7 +1126,7 @@
             if (state.lastCompletedDay && state.lastCompletedDay !== today && state.lastCompletedDay !== yesterday) {
                 displayCount = 0;
                 // Сбрасываем пропущенную серию сразу, а не только визуально
-                localStorage.setItem('exam_plus_real_streak', JSON.stringify({ count: 0, lastCompletedDay: null, lastDayNum: null }));
+                profileSetItem('exam_plus_real_streak', JSON.stringify({ count: 0, lastCompletedDay: null, lastDayNum: null }));
             }
 
             if (!elementsOk) return;
@@ -1097,7 +1178,7 @@
                 newCount = state.count + 1;
             }
 
-            localStorage.setItem('exam_plus_real_streak', JSON.stringify({
+            profileSetItem('exam_plus_real_streak', JSON.stringify({
                 count: newCount,
                 lastCompletedDay: today,
                 lastDayNum: dayNum
@@ -1114,7 +1195,7 @@
         // ==========================================
         function getStreakHistory() {
             try {
-                const raw = localStorage.getItem('exam_plus_streak_history');
+                const raw = profileGetItem('exam_plus_streak_history');
                 const arr = raw ? JSON.parse(raw) : [];
                 return Array.isArray(arr) ? arr : [];
             } catch (e) { return []; }
@@ -1129,7 +1210,7 @@
                 list.push({ day: dayKey, levels: 1 });
             }
             list.sort((a, b) => String(b.day).localeCompare(String(a.day)));
-            try { localStorage.setItem('exam_plus_streak_history', JSON.stringify(list.slice(0, 400))); } catch (e) {}
+            profileSetItem('exam_plus_streak_history', JSON.stringify(list.slice(0, 400)));
         }
 
         function showStreakHistory() {
@@ -1181,7 +1262,7 @@
         // ==========================================
         function getMistakesBank() {
             try {
-                const raw = localStorage.getItem('exam_plus_mistakes_v1');
+                const raw = profileGetItem('exam_plus_mistakes_v1');
                 return raw ? JSON.parse(raw) : [];
             } catch (e) {
                 return [];
@@ -1199,7 +1280,7 @@
                     exp: rawQuestion.exp || ("Правильный ответ: " + rawQuestion.options[rawQuestion.correct]),
                     subject: subjectName
                 });
-                localStorage.setItem('exam_plus_mistakes_v1', JSON.stringify(bank));
+                profileSetItem('exam_plus_mistakes_v1', JSON.stringify(bank));
                 updateMistakesUI();
             }
         }
@@ -1207,7 +1288,7 @@
         function removeMistake(questionText) {
             let bank = getMistakesBank();
             bank = bank.filter(item => item.q !== questionText);
-            localStorage.setItem('exam_plus_mistakes_v1', JSON.stringify(bank));
+            profileSetItem('exam_plus_mistakes_v1', JSON.stringify(bank));
             updateMistakesUI();
         }
 
@@ -1688,7 +1769,7 @@
         // ==========================================
         function getProgressData() {
             try {
-                const saved = localStorage.getItem('exam_plus_progress_v2');
+                const saved = profileGetItem('exam_plus_progress_v2');
                 return saved ? JSON.parse(saved) : {};
             } catch (e) {
                 return {};
@@ -1703,7 +1784,7 @@
             if (!progress[subjectName][themeId].includes(stepKey)) {
                 progress[subjectName][themeId].push(stepKey);
             }
-            localStorage.setItem('exam_plus_progress_v2', JSON.stringify(progress));
+            profileSetItem('exam_plus_progress_v2', JSON.stringify(progress));
         }
 
         function calculateSubjectProgressPercent(subjectName) {
@@ -2012,7 +2093,7 @@
 
         function getReceivedRoads() {
             try {
-                const raw = localStorage.getItem(RECEIVED_ROADS_KEY);
+                const raw = profileGetItem(RECEIVED_ROADS_KEY);
                 const list = raw ? JSON.parse(raw) : [];
                 return Array.isArray(list) ? list : [];
             } catch (e) {
@@ -2022,7 +2103,7 @@
 
         function saveReceivedRoads(list) {
             try {
-                localStorage.setItem(RECEIVED_ROADS_KEY, JSON.stringify(list));
+                profileSetItem(RECEIVED_ROADS_KEY, JSON.stringify(list));
                 return true;
             } catch (e) {
                 return false;
@@ -2241,7 +2322,7 @@
 
         function getReceivedRoadProgress(roadId) {
             try {
-                const raw = localStorage.getItem(receivedRoadProgressKey(roadId));
+                const raw = profileGetItem(receivedRoadProgressKey(roadId));
                 const arr = raw ? JSON.parse(raw) : [];
                 return Array.isArray(arr) ? arr : [];
             } catch (e) {
@@ -2253,7 +2334,7 @@
             const passed = getReceivedRoadProgress(roadId);
             if (!passed.includes(index)) {
                 passed.push(index);
-                try { localStorage.setItem(receivedRoadProgressKey(roadId), JSON.stringify(passed)); } catch (e) {}
+                profileSetItem(receivedRoadProgressKey(roadId), JSON.stringify(passed));
             }
         }
 
@@ -2287,7 +2368,7 @@
         function getStudentName() {
             const st = getClassState();
             if (st && st.studentName) return st.studentName;
-            try { return (localStorage.getItem('exam_plus_student_name') || '').trim(); } catch (e) { return ''; }
+            try { return (profileGetItem('exam_plus_student_name') || '').trim(); } catch (e) { return ''; }
         }
 
         let pendingStudentNameAction = null;
@@ -2295,7 +2376,7 @@
         function saveStudentName(name) {
             const clean = String(name || '').trim().slice(0, 60);
             if (!clean) return '';
-            try { localStorage.setItem('exam_plus_student_name', clean); } catch (e) {}
+            profileSetItem('exam_plus_student_name', clean);
             const st = getClassState();
             if (st && st.classCode && st.studentToken) {
                 saveClassState({ studentName: clean });
@@ -2523,7 +2604,7 @@
 
         function getClassState() {
             try {
-                const raw = localStorage.getItem(CLASS_STORAGE_KEY);
+                const raw = profileGetItem(CLASS_STORAGE_KEY);
                 const parsed = raw ? JSON.parse(raw) : null;
                 if (parsed && typeof parsed === 'object') return {
                     teacherName: parsed.teacherName || '',
@@ -2540,7 +2621,7 @@
         function saveClassState(patch) {
             const cur = getClassState();
             const next = Object.assign({}, cur, patch || {});
-            try { localStorage.setItem(CLASS_STORAGE_KEY, JSON.stringify(next)); } catch (e) {}
+            profileSetItem(CLASS_STORAGE_KEY, JSON.stringify(next));
             return next;
         }
 
@@ -2653,7 +2734,7 @@
         // ==========================================
         function getRoads() {
             try {
-                const raw = localStorage.getItem(ROADS_STORAGE_KEY);
+                const raw = profileGetItem(ROADS_STORAGE_KEY);
                 return raw ? JSON.parse(raw) : [];
             } catch (e) {
                 return [];
@@ -2665,7 +2746,7 @@
         }
 
         function saveRoads(list) {
-            localStorage.setItem(ROADS_STORAGE_KEY, JSON.stringify(list));
+            profileSetItem(ROADS_STORAGE_KEY, JSON.stringify(list));
         }
 
         function createKnowledgeRoad() {
@@ -2827,7 +2908,7 @@
         // УЧИТЕЛЬ: выдача кода дороги
         // ==========================================
         function currentTeacherName() {
-            try { return (localStorage.getItem('exam_plus_teacher_name') || '').trim(); } catch (e) { return ''; }
+            try { return (profileGetItem('exam_plus_teacher_name') || '').trim(); } catch (e) { return ''; }
         }
         function escapeHtml(s) {
             return String(s == null ? '' : s)
@@ -2868,7 +2949,7 @@
         function saveTeacherName() {
             const el = document.getElementById('teacher-name-input');
             const v = el ? el.value.trim() : '';
-            try { localStorage.setItem('exam_plus_teacher_name', v); } catch (e) {}
+            profileSetItem('exam_plus_teacher_name', v);
             showShareHint('Имя сохранено. Отчёты учеников будут подписаны вами.', 'emerald');
         }
         function buildShareLink(code) {
@@ -2925,7 +3006,7 @@
         function copyShareCode() {
             const nameEl = document.getElementById('teacher-name-input');
             if (nameEl) {
-                try { localStorage.setItem('exam_plus_teacher_name', nameEl.value.trim()); } catch (e) {}
+                profileSetItem('exam_plus_teacher_name', nameEl.value.trim());
             }
             const ta = document.getElementById('share-code-output');
             if (!ta) return;
@@ -4226,14 +4307,14 @@
                 return;
             }
             classApi('road_tasks', 'POST', {
-                class_code: 'ALL',
+                class_code: classCode,
                 title: road.title,
                 code: code,
                 teacher: currentTeacherName()
             })
                 .then(() => {
                     playSound('correct');
-                    showToast('Тест «' + road.title + '» опубликован для всех учеников.');
+                    showToast('Тест «' + road.title + '» отправлен в класс ' + classCode);
                     loadClassTests();
                 })
                 .catch(() => showToast('Не удалось отправить тест. Проверьте интернет и повторите.', 'rose'));
@@ -4246,7 +4327,7 @@
                 if (!silent && st.studentToken) showReceiveHint('Не найден вход в класс на этом устройстве. Войдите в класс ещё раз.', 'rose');
                 return Promise.resolve([]);
             }
-            return classApi('road_tasks?order=created_at.desc', 'GET', null)
+            return classApi('road_tasks?class_code=eq.' + encodeURIComponent(st.classCode) + '&order=created_at.desc', 'GET', null)
                 .then(rows => {
                     const list = Array.isArray(rows) ? rows : [];
 
@@ -4505,7 +4586,7 @@
                                 studentToken: '',
                                 studentName: ''
                             });
-                            try { localStorage.setItem('exam_plus_teacher_name', teacher); } catch (e) {}
+                            profileSetItem('exam_plus_teacher_name', teacher);
                             playSound('correct');
                             showClassHint('Класс создан. Код: ' + generated, 'emerald');
                             renderClassSection();
