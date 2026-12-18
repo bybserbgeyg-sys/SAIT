@@ -164,6 +164,17 @@
             color-scheme: dark;
         }
         #chizhik-voice[hidden] { display: none; }
+        .chizhik-speech-controls { position:absolute; z-index:20; left:50%; bottom:max(76px, calc(68px + env(safe-area-inset-bottom))); transform:translateX(-50%); display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:8px; width:max-content; max-width:calc(100% - 24px); padding:8px; border:1px solid rgba(110,231,183,.35); border-radius:20px; background:rgba(3,24,27,.92); box-shadow:0 12px 36px rgba(0,0,0,.45); }
+        .chizhik-speech-controls[hidden] { display:none; }
+        .chizhik-speech-button { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:9px 16px; border:1px solid rgba(110,231,183,.35); border-radius:14px; color:#dcfce7; background:#163b38; font-weight:800; font-size:14px; cursor:pointer; transition:transform .18s, box-shadow .18s, background .18s; }
+        .chizhik-speech-button:hover { transform:translateY(-2px); background:#22534a; }
+        .chizhik-speech-button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+        .chizhik-speech-play { color:#052e24; border-color:transparent; background:linear-gradient(135deg,#a7f3d0,#34d399); box-shadow:0 4px 16px rgba(52,211,153,.3); }
+        .chizhik-speech-play:hover { background:linear-gradient(135deg,#d1fae5,#6ee7b7); }
+        .chizhik-speech-icon { display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:rgba(255,255,255,.22); font-size:12px; }
+        #chizhik-speech-status { color:#a7f3d0; font-size:12px; font-weight:700; }
+        #chizhik-speech-status:empty { display:none; }
+        @media (max-width:480px) { .chizhik-speech-controls { bottom:max(68px, env(safe-area-inset-bottom)); gap:5px; padding:6px; } .chizhik-speech-button { padding:7px 10px; font-size:12px; } }
         /* Кадр видео 1920x1080 всегда держим в пропорции 16:9 и центрируем */
         .explainer-stage {
             position: relative;
@@ -785,9 +796,9 @@
     <!-- ПОЛНОЭКРАННАЯ ОБЪЯСНЯЛКА (ВИДЕО) -->
     <div id="explainer-screen" class="explainer-screen">
         <audio id="chizhik-voice" controls hidden preload="none" aria-label="Озвучка Чижика"></audio>
-        <div id="chizhik-speech-controls" hidden style="position:absolute;bottom:80px;left:50%;transform:translateX(-50%);z-index:20;background:#102a25;padding:10px;border-radius:12px;color:white;white-space:nowrap">
-            <button type="button" onclick="playChizhikSpeech()">▶ Слушать Чижика</button>
-            <button type="button" onclick="stopChizhikSpeech()">■ Остановить</button>
+        <div id="chizhik-speech-controls" class="chizhik-speech-controls" hidden>
+            <button class="chizhik-speech-button chizhik-speech-play" type="button" onclick="playChizhikSpeech()"><span class="chizhik-speech-icon" aria-hidden="true">▶</span> Слушать Чижика</button>
+            <button class="chizhik-speech-button" type="button" onclick="stopChizhikSpeech()"><span class="chizhik-speech-icon" aria-hidden="true">■</span> Стоп</button>
             <span id="chizhik-speech-status" aria-live="polite"></span>
         </div>
         <div class="explainer-stage w-full h-full max-h-screen flex items-center justify-center">
