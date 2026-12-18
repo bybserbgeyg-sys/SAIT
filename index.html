@@ -3327,7 +3327,13 @@
             if (!video.src || video.src.indexOf(EXPLAINER_VIDEO_SRC) === -1) video.src = EXPLAINER_VIDEO_SRC;
             screen.classList.add('open');
             document.body.style.overflow = 'hidden';
-            playSound('correct');
+            stopChizhikSpeech();
+            const textHolder = document.createElement('div');
+            textHolder.innerHTML = infoHtml || '';
+            textHolder.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, br').forEach(el => el.insertAdjacentText('beforebegin', '. '));
+            chizhikText = textHolder.textContent.replace(/\s+/g, ' ').trim();
+            document.getElementById('chizhik-speech-controls').hidden = !chizhikText;
+            if (chizhikText && soundEnabled) playChizhikSpeech();
             const tryPlay = () => {
                 const result = video.play();
                 if (result && typeof result.catch === 'function') result.catch(() => {});
