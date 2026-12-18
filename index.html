@@ -154,6 +154,16 @@
             padding: 0px;
         }
         .explainer-screen.open { display: flex; }
+        #chizhik-voice {
+            position: absolute;
+            z-index: 12;
+            top: max(12px, env(safe-area-inset-top));
+            left: max(12px, env(safe-area-inset-left));
+            width: min(360px, calc(100% - 84px - env(safe-area-inset-left)));
+            height: 42px;
+            color-scheme: dark;
+        }
+        #chizhik-voice[hidden] { display: none; }
         /* Кадр видео 1920x1080 всегда держим в пропорции 16:9 и центрируем */
         .explainer-stage {
             position: relative;
@@ -774,6 +784,7 @@
 
     <!-- ПОЛНОЭКРАННАЯ ОБЪЯСНЯЛКА (ВИДЕО) -->
     <div id="explainer-screen" class="explainer-screen">
+        <audio id="chizhik-voice" controls hidden preload="none" aria-label="Озвучка Чижика"></audio>
         <div class="explainer-stage w-full h-full max-h-screen flex items-center justify-center">
             <div class="relative w-full max-w-[calc(100vh*16/9)] aspect-video max-h-screen flex items-center justify-center">
                 <video id="explainer-video" class="explainer-video" playsinline webkit-playsinline preload="auto" controls="false" loop>
@@ -928,6 +939,7 @@
 
         function toggleSound() {
             soundEnabled = !soundEnabled;
+            if (!soundEnabled) document.getElementById('chizhik-voice').pause();
             document.getElementById('sound-icon-on').classList.toggle('hidden', !soundEnabled);
             document.getElementById('sound-icon-off').classList.toggle('hidden', soundEnabled);
         }
@@ -1342,6 +1354,7 @@
                     tpsmData: {
                         1: {
                             name: "Справочник 1: Рестриктазы и фрагментация ДНК",
+                            narration: 'chizhik-dna-01.mp3',
                             text: `
                                 <h5 class="text-emerald-400 font-extrabold text-base mb-2">1. Эндонуклеазы рестрикции (Рестриктазы)</h5>
                                 <p><b>Рестриктазы</b> — это группа бактериальных ферментов белковой природы, которые распознают строго определенные короткие последовательности нуклеотидов в двуцепочечной ДНК (обычно длиной 4–8 пар оснований) и расщепляют внутри них ковалентные <b>фосфодиэфирные связи</b> в сахарофосфатном остове.</p>
@@ -3126,6 +3139,22 @@
         // ==========================================
         const EXPLAINER_VIDEO_SRC = 'explainer.mp4';
 
+        function setChizhikVoice(src) {
+            const voice = document.getElementById('chizhik-voice');
+            voice.pause();
+            voice.hidden = !src;
+            if (!src) {
+                if (voice.hasAttribute('src')) {
+                    voice.removeAttribute('src');
+                    voice.load();
+                }
+                return;
+            }
+            voice.src = src;
+            // Если автозапуск запрещён, остаётся кнопка воспроизведения.
+            if (soundEnabled) voice.play().catch(() => {});
+        }
+
         function openExplainerVideo(levelNum) {
             const screen = document.getElementById('explainer-screen');
             const video = document.getElementById('explainer-video');
@@ -3136,6 +3165,7 @@
             const themes = subjectThemesData[activeSubject.name] || [];
             const theme = themes[currentThemeIndex];
             const board = document.getElementById('explainer-board');
+            const narration = theme?.tpsmData?.[num]?.narration;
             if (board && theme && theme.tpsmData && theme.tpsmData[num]) {
                 const t = theme.tpsmData[num];
                 board.innerHTML = `
@@ -3150,7 +3180,8 @@
             }
             screen.classList.add('open');
             document.body.style.overflow = 'hidden';
-            playSound('correct');
+            setChizhikVoice(narration);
+            if (!narration) playSound('correct');
 
             const tryPlay = () => {
                 const p = video.play();
@@ -3163,6 +3194,7 @@
         }
 
         function closeExplainerVideo() {
+            setChizhikVoice(null);
             pendingReceivedInfo = null;
             const screen = document.getElementById('explainer-screen');
             const video = document.getElementById('explainer-video');
@@ -3216,6 +3248,7 @@
         // Информация созданной дороги открывается на той же сцене класса, что и обычная биоинженерия.
         let pendingReceivedInfo = null;
         function openReceivedGuide(infoHtml, titleText, levelIndex) {
+            setChizhikVoice(null);
             const screen = document.getElementById('explainer-screen');
             const video = document.getElementById('explainer-video');
             const board = document.getElementById('explainer-board');
