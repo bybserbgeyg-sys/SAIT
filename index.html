@@ -799,6 +799,16 @@
         <div id="chizhik-speech-controls" class="chizhik-speech-controls" hidden>
             <button class="chizhik-speech-button chizhik-speech-play" type="button" onclick="playChizhikSpeech()"><span class="chizhik-speech-icon" aria-hidden="true">▶</span> Слушать Чижика</button>
             <button class="chizhik-speech-button" type="button" onclick="stopChizhikSpeech()"><span class="chizhik-speech-icon" aria-hidden="true">■</span> Стоп</button>
+            <details style="position:relative">
+                <summary class="chizhik-speech-button" style="list-style:none">⚙ Голос</summary>
+                <div style="position:absolute;bottom:calc(100% + 10px);right:0;width:min(300px,85vw);padding:16px;border-radius:16px;background:#102f2c;color:#e2f8eb;box-shadow:0 8px 30px #0009;display:grid;gap:10px">
+                    <label>Голос <select id="chizhik-voice-select" onchange="saveChizhikSettings()" style="display:block;width:100%;color:#052e24;margin-top:4px;padding:6px;border-radius:8px"></select></label>
+                    <label>Высота: <output id="chizhik-pitch-value">1.3</output><input id="chizhik-pitch" type="range" min="0.5" max="2" step="0.1" value="1.3" oninput="saveChizhikSettings()" style="display:block;width:100%"></label>
+                    <label>Скорость: <output id="chizhik-rate-value">0.95</output><input id="chizhik-rate" type="range" min="0.5" max="2" step="0.05" value="0.95" oninput="saveChizhikSettings()" style="display:block;width:100%"></label>
+                    <button type="button" class="chizhik-speech-button" onclick="playChizhikSpeech()">▶ Проверить на тексте</button>
+                    <small>Изменения применяются при следующем запуске. Доступные голоса зависят от устройства.</small>
+                </div>
+            </details>
             <span id="chizhik-speech-status" aria-live="polite"></span>
         </div>
         <div class="explainer-stage w-full h-full max-h-screen flex items-center justify-center">
@@ -3158,6 +3168,33 @@
         // ==========================================
         const EXPLAINER_VIDEO_SRC = 'explainer.mp4';
 
+        const chizhikSettingsKey = 'exam_plus_chizhik_voice';
+        let chizhikSettings = { voice: '', pitch: 1.3, rate: 0.95 };
+        try { chizhikSettings = { ...chizhikSettings, ...JSON.parse(localStorage.getItem(chizhikSettingsKey) || '{}') }; } catch (_) {}
+        function updateChizhikVoices() {
+            const select = document.getElementById('chizhik-voice-select');
+            if (!select) return;
+            const voices = 'speechSynthesis' in window ? speechSynthesis.getVoices().filter(v => /^ru([_-]|$)/i.test(v.lang)) : [];
+            select.replaceChildren(new Option('Автоматически', ''));
+            voices.forEach(v => select.add(new Option(v.name + ' (' + v.lang + ')', v.voiceURI)));
+            if (voices.some(v => v.voiceURI === chizhikSettings.voice)) select.value = chizhikSettings.voice;
+        }
+        function saveChizhikSettings() {
+            chizhikSettings = {
+                voice: document.getElementById('chizhik-voice-select').value,
+                pitch: Number(document.getElementById('chizhik-pitch').value),
+                rate: Number(document.getElementById('chizhik-rate').value)
+            };
+            document.getElementById('chizhik-pitch-value').textContent = chizhikSettings.pitch;
+            document.getElementById('chizhik-rate-value').textContent = chizhikSettings.rate;
+            try { localStorage.setItem(chizhikSettingsKey, JSON.stringify(chizhikSettings)); } catch (_) {}
+        }
+        document.getElementById('chizhik-pitch').value = chizhikSettings.pitch;
+        document.getElementById('chizhik-rate').value = chizhikSettings.rate;
+        document.getElementById('chizhik-pitch-value').textContent = document.getElementById('chizhik-pitch').value;
+        document.getElementById('chizhik-rate-value').textContent = document.getElementById('chizhik-rate').value;
+        updateChizhikVoices();
+        if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', updateChizhikVoices);
         let chizhikText = '';
         let chizhikSpeechRun = 0;
         function stopChizhikSpeech() {
@@ -3174,7 +3211,7 @@
             }
             const run = chizhikSpeechRun;
             const voices = speechSynthesis.getVoices().filter(v => /^ru([_-]|$)/i.test(v.lang));
-            const selected = voices.find(v => /svetlana|irina|milena|катерина|ирина|светлана/i.test(v.name)) || voices[0];
+            const selected = voices.find(v => v.voiceURI === chizhikSettings.voice) || voices.find(v => /svetlana|irina|milena|катерина|ирина|светлана/i.test(v.name)) || voices[0];
             const chunks = chizhikText.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [chizhikText];
             let index = 0;
             function next() {
@@ -3183,8 +3220,8 @@
                 const utterance = new SpeechSynthesisUtterance(chunks[index++].trim());
                 utterance.lang = 'ru-RU';
                 if (selected) utterance.voice = selected;
-                utterance.pitch = 1.3;
-                utterance.rate = 0.95;
+                utterance.pitch = Number(chizhikSettings.pitch) || 1.3;
+                utterance.rate = Number(chizhikSettings.rate) || 0.95;
                 utterance.onend = next;
                 utterance.onerror = () => { if (run === chizhikSpeechRun) status.textContent = 'Не удалось воспроизвести голос'; };
                 speechSynthesis.speak(utterance);
